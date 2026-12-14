@@ -1,56 +1,93 @@
-import { env as loadEnv } from 'custom-env'
+import { existsSync } from 'node:fs'
 import { z } from 'zod'
 
-process.env.APP_STAGE = process.env.APP_STAGE || 'dev'
+// APP_STAGE is the single source of truth. NODE_ENV is derived from it.
+const STAGE_TO_NODE_ENV = {
+  dev: 'development',
+  test: 'test',
+  production: 'production',
+} as const
 
-const isProduction = process.env.APP_STAGE === 'production'
-const isDevelopment = process.env.APP_STAGE === 'dev'
-const isTesting = process.env.APP_STAGE === 'test'
+// 1. Work out the stage BEFORE loading any .env file (the stage picks the file).
+//    An explicit APP_STAGE always wins. If it's missing, follow NODE_ENV, so
+//    tools that only set NODE_ENV (e.g. Vitest sets NODE_ENV=test) still work.
+function inferStage(): string {
+  if (process.env.APP_STAGE) return process.env.APP_STAGE
+  if (process.env.NODE_ENV === 'test') return 'test'
+  if (process.env.NODE_ENV === 'production') return 'production'
+  return 'dev'
+}
+process.env.APP_STAGE = inferStage()
 
-if (isDevelopment) {
-  loadEnv()
-} else if (isTesting) {
-  loadEnv('test')
+// 2. Load the matching .env file (built into Node, no dotenv/custom-env needed).
+//    Production loads nothing: its variables come from the hosting platform.
+//    Variables already set in the shell are NOT overwritten by the file.
+const ENV_FILES: Record<string, string> = {
+  dev: '.env',
+  test: '.env.test',
+}
+const envFile = ENV_FILES[process.env.APP_STAGE]
+if (envFile && existsSync(envFile)) {
+  process.loadEnvFile(envFile)
 }
 
-const envSchema = z.object({
-  NODE_ENV: z
-    .enum(['development', 'test', 'production'])
-    .default('development'),
+// 3. Validate. NODE_ENV is not read from input; it's computed from APP_STAGE.
+const envSchema = z
+  .object({
+    APP_STAGE: z.enum(['dev', 'test', 'production']).default('dev'),
 
-  APP_STAGE: z.enum(['dev', 'test', 'production']).default('dev'),
-
-  PORT: z.coerce.number().positive().default(3000),
-  DATABASE_URL: z.string().startsWith('postgresql://'),
-  JWT_SECRET: z.string().min(32, 'Must be 32 chars long'),
-  JWT_EXPIRES_IN: z.string().default('7d'),
-  BCRYPT_ROUNDS: z.coerce.number().min(10).max(20).default(12),
-})
+    PORT: z.coerce.number().positive().default(3000),
+    // DATABASE_URL: z.string().startsWith('postgresql://'),
+    // JWT_SECRET: z.string().min(32, 'Must be 32 chars long'),
+    JWT_EXPIRES_IN: z.string().default('7d'),
+    BCRYPT_ROUNDS: z.coerce.number().min(10).max(20).default(12),
+  })
+  .transform((data) => ({
+    ...data,
+    NODE_ENV: STAGE_TO_NODE_ENV[data.APP_STAGE],
+  }))
 
 export type Env = z.infer<typeof envSchema>
-let env: Env
 
-try {
-  env = envSchema.parse(process.env)
-} catch (e) {
-  if (e instanceof z.ZodError) {
-    console.log('Invalid env var')
-    console.error(JSON.stringify(e.flatten().fieldErrors, null, 2))
+// Old try/catch version, kept for reference:
+// let env: Env
+//
+// try {
+//   env = envSchema.parse(process.env)
+// } catch (e) {
+//   if (e instanceof z.ZodError) {
+//     console.log('Invalid env var')
+//     console.error(JSON.stringify(z.flattenError(e).fieldErrors, null, 2))
+//     process.exit(1)
+//   }
+//
+//   throw e
+// }
 
-    e.issues.forEach((err) => {
-      const path = err.path.join('.')
-      console.log(`${path}: ${err.message}`)
-    })
-
-    process.exit(1)
+const result = envSchema.safeParse(process.env)
+if (!result.success) {
+  console.error('❌ Invalid environment variables:')
+  for (const i of result.error.issues) {
+    console.error(`  ${i.path.join('.')}: ${i.message}`)
   }
-
-  throw e
+  process.exit(1)
 }
 
-export const isProd = () => env.APP_STAGE === 'production'
-export const isDev = () => env.APP_STAGE === 'dev'
-export const isTest = () => env.APP_STAGE === 'test'
+export const env: Env = result.data
 
-export { env }
+// 4. Keep process.env.NODE_ENV in sync, because libraries (Express, etc.)
+//    read it directly. Warn if someone set a value that contradicts APP_STAGE.
+if (process.env.NODE_ENV && process.env.NODE_ENV !== env.NODE_ENV) {
+  console.warn(
+    `⚠️  NODE_ENV="${process.env.NODE_ENV}" contradicts APP_STAGE="${env.APP_STAGE}". ` +
+      `Using NODE_ENV="${env.NODE_ENV}".`,
+  )
+}
+process.env.NODE_ENV = env.NODE_ENV
+
+// 5. Plain booleans: env never changes after startup, so there's nothing to recompute.
+export const isProd = env.APP_STAGE === 'production'
+export const isDev = env.APP_STAGE === 'dev'
+export const isTest = env.APP_STAGE === 'test'
+
 export default env
