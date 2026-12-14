@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, text, timestamp, boolean, integer} from 'drizzle-orm/pg-core'
+import { pgTable, uuid, varchar, text, timestamp, boolean, integer, date, unique} from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm';
 import {createInsertSchema, createSelectSchema} from 'drizzle-zod';
 
@@ -29,11 +29,17 @@ export const habits = pgTable('habits', {
 export const entries = pgTable('entries', {
     id: uuid('id').primaryKey().defaultRandom(),
     habitId: uuid('habit_id').references(() => habits.id, {onDelete: 'cascade'}).notNull(),
-    completionDate: timestamp('completion_date').notNull(),
+    // A calendar day ("2026-12-14"), not a moment in time. Compute it in the USER's
+    // time zone in the service, never from the server's UTC clock.
+    completionDate: date('completion_date', { mode: 'string' }).notNull(),
     note: text('note'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull()
-}) 
+}, (table) => [
+    // A habit can be completed at most once per day. The service should also check,
+    // but only this constraint stops two requests at the same moment from both inserting.
+    unique('entries_habit_id_completion_date_unique').on(table.habitId, table.completionDate),
+])
 
 export const tags = pgTable('tags', {
     id: uuid('id').primaryKey().defaultRandom(),

@@ -37,10 +37,15 @@ const envSchema = z
     APP_STAGE: z.enum(['dev', 'test', 'production']).default('dev'),
 
     PORT: z.coerce.number().positive().default(3000),
-    // DATABASE_URL: z.string().startsWith('postgresql://'),
+    DATABASE_URL: z.string().startsWith('postgresql://'),
     // JWT_SECRET: z.string().min(32, 'Must be 32 chars long'),
     JWT_EXPIRES_IN: z.string().default('7d'),
     BCRYPT_ROUNDS: z.coerce.number().min(10).max(20).default(12),
+    // Comma-separated list, e.g. "http://localhost:5173,https://app.example.com"
+    ALLOWED_ORIGINS: z
+      .string()
+      .default('')
+      .transform((s) => s.split(',').map((o) => o.trim()).filter(Boolean)),
   })
   .transform((data) => ({
     ...data,
