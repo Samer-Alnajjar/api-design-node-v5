@@ -1,18 +1,9 @@
 import { Router } from 'express';
-import { validateBody, validateParams } from '../middleware/validation.ts';
-import { idParamsSchema } from '../middleware/schemas.ts';
-import { z } from 'zod';
+import { validate } from '../middleware/validation.ts';
+// Schemas moved to src/validation/schemas.ts and are now built from the DB tables.
+import { idParamsSchema, createHabitSchema, completeHabitSchema } from '../validation/schemas.ts';
 
 const router = Router();
-
-const createHabitSchema = z.object({
-    name: z.string().min(1),
-});
-
-// Completing a habit creates an entry, which only has an optional note.
-const completeHabitSchema = z.object({
-    note: z.string().max(500).optional(),
-});
 
 router.get('/', (req, res) => {
     res.status(200).json({
@@ -20,25 +11,25 @@ router.get('/', (req, res) => {
     });
 });
 
-router.get('/:id', validateParams(idParamsSchema), (req, res) => {
+router.get('/:id', validate('params', idParamsSchema), (req, res) => {
     res.status(200).json({
-        message: `Habit ${req.params.id} fetched successfully`,
+        message: `Habit ${res.locals.params.id} fetched successfully`,
     });
 });
 
-router.post('/', validateBody(createHabitSchema), (req, res) => {
+router.post('/', validate('body', createHabitSchema), (req, res) => {
     res.status(201).json({
         message: 'Habit created successfully',
     });
 });
 
-router.delete('/:id', validateParams(idParamsSchema), (req, res) => {
+router.delete('/:id', validate('params', idParamsSchema), (req, res) => {
     res.status(204).end(); // 204 = No Content: a body would be discarded
 });
 
-router.post('/:id/complete', validateParams(idParamsSchema), validateBody(completeHabitSchema), (req, res) => {
+router.post('/:id/complete', validate('params', idParamsSchema), validate('body', completeHabitSchema), (req, res) => {
     res.status(200).json({
-        message: `Habit ${req.params.id} completed successfully`,
+        message: `Habit ${res.locals.params.id} completed successfully`,
     });
 });
 

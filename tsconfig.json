@@ -7,6 +7,12 @@
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
+    // Added: Drizzle and drizzle-zod REQUIRE strict mode. Without it, createInsertSchema(table)
+    // is typed with no fields at all, so .pick({ name: true }) fails to type-check.
+    "strict": true,
+    // Added: don't type-check .d.ts files inside node_modules. drizzle-orm ships types for
+    // drivers we don't use (gel, mysql2), which printed dozens of errors that hid our own.
+    "skipLibCheck": true,
     "types": ["vitest/globals"]
   }
 }

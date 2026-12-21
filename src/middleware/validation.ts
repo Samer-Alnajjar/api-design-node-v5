@@ -1,34 +1,33 @@
 import type { RequestHandler } from 'express';
 import type { z } from 'zod';
 
-const formatIssues = (error: z.ZodError) =>
-    error.issues.map((issue) => ({ field: issue.path.join('.'), message: issue.message }));
+type Source = 'body' | 'params' | 'query';
 
-export const validateBody = (schema: z.ZodType): RequestHandler => (req, res, next) => {
-    const result = schema.safeParse(req.body);
-    if (!result.success) {
-        res.status(400).json({ error: 'Validation failed', details: formatIssues(result.error) });
-        return;
-    }
-    req.body = result.data;
-    next();
+// Error labels the API already returns; kept stable for clients and tests.
+const ERROR_LABEL: Record<Source, string> = {
+    body: 'Validation failed',
+    params: 'Invalid params',
+    query: 'Invalid query',
 };
 
-export const validateParams = (schema: z.ZodType): RequestHandler => (req, res, next) => {
-    const result = schema.safeParse(req.params);
+// One factory for all three sources. safeParse never throws, so a bad request
+// is always a 400 here and never reaches the error handler.
+export const validate = (source: Source, schema: z.ZodType): RequestHandler => (req, res, next) => {
+    const result = schema.safeParse(req[source]);
     if (!result.success) {
-        res.status(400).json({ error: 'Invalid params', details: formatIssues(result.error) });
-        return;
+        return void res.status(400).json({
+            error: ERROR_LABEL[source],
+            details: result.error.issues.map((issue) => ({
+                // String() first: a path segment can be a symbol, and join() throws on symbols.
+                field: issue.path.map(String).join('.'),
+                message: issue.message,
+            })),
+        });
     }
-    next();
-};
 
-// req.query is read-only in Express 5, so this only validates and never writes back.
-export const validateQuery = (schema: z.ZodType): RequestHandler => (req, res, next) => {
-    const result = schema.safeParse(req.query);
-    if (!result.success) {
-        res.status(400).json({ error: 'Invalid query', details: formatIssues(result.error) });
-        return;
-    }
+    // req.body may be replaced. req.query is read-only in Express 5, and req.params is
+    // reset per router, so parsed (coerced/defaulted) values live in res.locals instead.
+    if (source === 'body') req.body = result.data;
+    else res.locals[source] = result.data;
     next();
 };

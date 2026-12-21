@@ -64,7 +64,27 @@ describe('errors', () => {
             .send('{bad');
         expect(res.status).toBe(400);
         expect(res.headers['content-type']).toMatch(/json/);
-        expect(res.body).toEqual({ error: 'Bad request' });
+        expect(res.body).toEqual({ error: 'Bad Request' });
+    });
+
+    it('unknown non-API path returns 404 JSON, not HTML', async () => {
+        const res = await request(app).get('/nope');
+        expect(res.status).toBe(404);
+        expect(res.headers['content-type']).toMatch(/json/);
+    });
+
+    it('non-JSON body returns 415', async () => {
+        const res = await request(app)
+            .post('/api/habits')
+            .set('Content-Type', 'text/plain')
+            .send('{"name":"x"}');
+        expect(res.status).toBe(415);
+        expect(res.headers['content-type']).toMatch(/json/);
+    });
+
+    it('POST without a body is not a 415', async () => {
+        const res = await request(app).post(`/api/habits/${uuid}/complete`);
+        expect(res.status).not.toBe(415);
     });
 });
 
@@ -92,6 +112,14 @@ describe('id params', () => {
 describe('habits', () => {
     it('POST /api/habits without a name returns 400', async () => {
         const res = await request(app).post('/api/habits').send({});
+        expect(res.status).toBe(400);
+        expect(res.body.details[0].field).toBe('name');
+    });
+
+    // The length comes from habits.name varchar(100) in src/db/schema.ts (drizzle-zod),
+    // not from a hand-written rule, so it can't drift from the database.
+    it('POST /api/habits with a name longer than the DB column returns 400', async () => {
+        const res = await request(app).post('/api/habits').send({ name: 'x'.repeat(101) });
         expect(res.status).toBe(400);
         expect(res.body.details[0].field).toBe('name');
     });
