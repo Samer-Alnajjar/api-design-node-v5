@@ -188,13 +188,7 @@ Authorization: Bearer <token>
 }
 ```
 
-**Error Response (409 Conflict) - Already completed today:**
-```json
-{
-  "error": "Habit already completed today",
-  "message": "You can only complete a habit once per day"
-}
-```
+**Completing a habit more than once a day:** each call records a separate completion, so a habit can be completed several times a day (e.g. "Drink Water" with `targetCount: 8` is completed once per glass). A day's progress is the number of completions that day divided by `targetCount`.
 
 ### Habit Statistics
 

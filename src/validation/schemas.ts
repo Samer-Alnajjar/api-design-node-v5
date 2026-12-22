@@ -30,10 +30,13 @@ export const idParamsSchema = z.object({
 export const registerSchema = createInsertSchema(users, {
     email: (s) => s.pipe(z.email()),
     username: (s) => s.min(3),
-    // Replaced, not refined: the password COLUMN stores the bcrypt hash, so its
-    // length rules don't describe what the user types.
-    password: z.string().min(8).max(255),
-}).pick({ email: true, username: true, password: true, firstName: true, lastName: true });
+})
+    .pick({ email: true, username: true, firstName: true, lastName: true })
+    // IMPROVEMENT: the column is now `passwordHash` (it stores the bcrypt hash), so the
+    // plain password the user types is added with .extend() rather than taken from the table.
+    // Max is 72, not 255: bcrypt silently ignores everything after 72 bytes, so a longer
+    // password would give a false sense of security.
+    .extend({ password: z.string().min(8).max(72) });
 
 // Login isn't an insert into a table, so it stays hand-written.
 export const loginSchema = z.object({
