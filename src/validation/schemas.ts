@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { createInsertSchema } from 'drizzle-zod';
 import { users, habits, entries } from '../db/schema.ts';
+import {
+    isAcceptableLength, isBlockedPassword, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH,
+} from '../auth/passwords.ts';
 
 // WHY THIS FILE LIVES IN src/validation/ (moved from src/middleware/):
 // These are Zod schemas (data shapes), not middleware (functions taking req, res, next).
@@ -28,19 +31,35 @@ export const idParamsSchema = z.object({
 // The second argument adds rules the database can't express (email format, minimum
 // lengths) on top of the column rules (varchar(255)).
 export const registerSchema = createInsertSchema(users, {
-    email: (s) => s.pipe(z.email()),
-    username: (s) => s.min(3),
+    // WHY lowercase: the unique constraint is case-sensitive, so without this
+    // "Sam@x.com" and "sam@x.com" would be two accounts. Login does the same.
+    email: (s) => s.trim().toLowerCase().pipe(z.email()),
+    username: (s) => s.trim().min(3),
 })
     .pick({ email: true, username: true, firstName: true, lastName: true })
-    // IMPROVEMENT: the column is now `passwordHash` (it stores the bcrypt hash), so the
+    // IMPROVEMENT: the column is now `passwordHash` (it stores the Argon2id hash), so the
     // plain password the user types is added with .extend() rather than taken from the table.
-    // Max is 72, not 255: bcrypt silently ignores everything after 72 bytes, so a longer
-    // password would give a false sense of security.
-    .extend({ password: z.string().min(8).max(72) });
+    // The rules live in src/auth/passwords.ts. The password is never trimmed or changed:
+    // we must hash exactly what the user typed.
+    .extend({
+        password: z.string()
+            .refine(isAcceptableLength, {
+                message: `Password must be ${MIN_PASSWORD_LENGTH} to ${MAX_PASSWORD_LENGTH} characters`,
+            })
+            .refine((p) => !isBlockedPassword(p), { message: 'This password is too common' }),
+    })
+    // The first thing an attacker tries is the user's own email or username.
+    .refine(
+        ({ password, email, username }) =>
+            ![email, username.toLowerCase()].includes(password.toLowerCase()),
+        { path: ['password'], message: 'Password must not be your email or username' },
+    );
+
+export type RegisterInput = z.infer<typeof registerSchema>;
 
 // Login isn't an insert into a table, so it stays hand-written.
 export const loginSchema = z.object({
-    email: z.email(),
+    email: z.string().trim().toLowerCase().pipe(z.email()), // same as sign-up, or they won't match
     password: z.string().min(1),
 });
 

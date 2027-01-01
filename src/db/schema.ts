@@ -29,7 +29,7 @@ export const users = pgTable('users', {
     email: varchar('email', { length: 255 }).notNull().unique(),
     username: varchar('username', { length: 255 }).notNull().unique(),
     // IMPROVEMENT: renamed password → password_hash. The column only ever holds the
-    // bcrypt hash; the old name invited someone to store/compare the plain password.
+    // Argon2id hash; the old name invited someone to store/compare the plain password.
     // `text` because the length is decided by the hashing algorithm, not the product.
     passwordHash: text('password_hash').notNull(),
     firstName: varchar('first_name', { length: 50 }),

@@ -23,11 +23,16 @@ Content-Type: application/json
 {
   "email": "user@example.com",
   "username": "johndoe",
-  "password": "securePassword123",
+  "password": "seven purple otters",
   "firstName": "John",
   "lastName": "Doe"
 }
 ```
+
+- `email` is trimmed and stored in lowercase.
+- `username` needs at least 3 characters.
+- `password` must be 15 to 128 characters, not a common password, and not your email or username.
+- `firstName` and `lastName` are optional.
 
 **Response (201 Created):**
 ```json
@@ -41,6 +46,16 @@ Content-Type: application/json
   "token": "jwt-token-here"
 }
 ```
+
+The token expires after 15 minutes.
+
+**Errors:**
+
+| Status | When |
+|---|---|
+| 400 | A field is invalid. `details` lists each field and message. |
+| 409 | The email or username is already in use. |
+| 429 | More than 10 attempts from one IP address in an hour. |
 
 #### Login
 ```http

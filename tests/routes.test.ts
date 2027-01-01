@@ -176,11 +176,7 @@ describe('auth', () => {
         expect(fields).toEqual(expect.arrayContaining(['email', 'password']));
     });
 
-    it('POST /api/auth/register accepts a valid body', async () => {
-        const res = await request(app).post('/api/auth/register').send({ email: 'sam@example.com', username: 'sam', password: 'long-enough-pw' });
-        expect(res.status).toBe(201);
-        expect(res.headers['content-type']).toMatch(/json/);
-    });
+    // Successful sign-ups are tested against a real database in register.test.ts.
 
     it('POST /api/auth/login requires email and password', async () => {
         const res = await request(app).post('/api/auth/login').send({ email: 'sam@example.com' });

@@ -1,6 +1,7 @@
 import { pathToFileURL } from 'node:url'
 import { db, pool } from './connection.ts'
 import { users, habits, entries, tags, habitTags } from './schema.ts'
+import { hashPassword } from '../auth/passwords.ts'
 import { env } from '../../env.ts'
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1']
@@ -15,6 +16,10 @@ function assertSafeToWipe() {
 export async function seed() {
   assertSafeToWipe()
 
+  // Hashed like a real sign-up, so login can verify it. It skips the 15-character rule on
+  // purpose: this is a local demo account only.
+  const passwordHash = await hashPassword('demo123')
+
   await db.transaction(async (tx) => {
     await tx.delete(entries)
     await tx.delete(habitTags)
@@ -23,7 +28,7 @@ export async function seed() {
     await tx.delete(users)
 
     const [demoUser] = await tx.insert(users).values({
-      email: 'demo@app.com', username: 'demo', passwordHash: 'demo123',
+      email: 'demo@app.com', username: 'demo', passwordHash,
       firstName: 'Demo', lastName: 'Person',
     }).returning()
 

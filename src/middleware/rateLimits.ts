@@ -1,0 +1,16 @@
+import { rateLimit } from 'express-rate-limit';
+
+// WHY: slows down mass account creation, checking which emails are registered (the 409),
+// and wasting our CPU on password hashing. Successful sign-ups count too.
+//
+// Before deploying:
+// - counters live in this process's memory: they reset on restart and aren't shared
+//   between servers. Several servers need a shared store such as Redis.
+// - behind a proxy, set Express's 'trust proxy', or every user shares the proxy's IP.
+export const registerPerIp = rateLimit({
+    windowMs: 60 * 60 * 1000, // 1 hour
+    limit: 10,
+    standardHeaders: 'draft-8', // tells the client how many attempts are left
+    legacyHeaders: false,
+    message: { error: 'Too many attempts, try again later' },
+});
