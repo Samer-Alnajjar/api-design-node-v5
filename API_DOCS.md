@@ -61,10 +61,11 @@ The token expires after 15 minutes.
 ```http
 POST /auth/login
 Content-Type: application/json
+Origin: http://localhost:5173
 
 {
   "email": "user@example.com",
-  "password": "securePassword123"
+  "password": "seven purple otters"
 }
 ```
 
@@ -80,6 +81,46 @@ Content-Type: application/json
   }
 }
 ```
+
+The response also sets a `refresh` cookie (HttpOnly, Secure, SameSite=Strict, valid for 7 days). Scripts can't read it; the browser sends it to `/api/auth` by itself. Keep `token` in memory, not in `localStorage`.
+
+Login, refresh and logout need an `Origin` header listed in `ALLOWED_ORIGINS`. Browsers add it; in curl or Postman, add it yourself. A browser client on another origin must call them with `credentials: 'include'`.
+
+**Errors:**
+
+| Status | When |
+|---|---|
+| 400 | A field is missing or invalid. |
+| 401 | The email or password is wrong. The answer doesn't say which. |
+| 403 | The `Origin` header is missing or not allowed. |
+| 429 | Within 15 minutes: 5 failed attempts for one email, or 20 from one IP address. |
+
+#### Refresh
+Get a new access token when the old one expires. No body; uses the `refresh` cookie.
+```http
+POST /auth/refresh
+Origin: http://localhost:5173
+```
+
+**Response (200 OK):**
+```json
+{
+  "token": "new-jwt-token-here"
+}
+```
+
+Each refresh cookie works once, and the response sets the next one. Using an old cookie again ends the session, so never send two refresh requests at the same time.
+
+**Errors:** 401 if the cookie is missing, expired, already used or logged out (log in again); 403 as for login.
+
+#### Logout
+Ends the session on this device and clears the cookie. Other devices stay logged in.
+```http
+POST /auth/logout
+Origin: http://localhost:5173
+```
+
+**Response:** 204 No Content. An access token that was already issued works until it expires (15 minutes at most), so the client should forget it.
 
 ### Habits
 
@@ -354,6 +395,7 @@ curl -X POST http://localhost:3000/api/auth/register \
 ### Login
 ```bash
 curl -X POST http://localhost:3000/api/auth/login \
+  -H "Origin: http://localhost:5173" \
   -H "Content-Type: application/json" \
   -d '{
     "email": "test@example.com",
@@ -389,7 +431,8 @@ curl -X GET http://localhost:3000/api/habits/HABIT_ID/stats \
 ## Rate Limiting
 
 The API implements rate limiting to prevent abuse:
-- Authentication endpoints: 5 requests per minute
+- Register: 10 attempts per hour per IP address
+- Login: 5 failed attempts per email and 20 per IP address, every 15 minutes
 - Other endpoints: 100 requests per minute per user
 
 ## Pagination
@@ -422,6 +465,7 @@ class HabitTrackerAPI {
   async login(email: string, password: string) {
     const response = await fetch(`${this.baseURL}/auth/login`, {
       method: 'POST',
+      credentials: 'include', // lets the browser store the refresh cookie
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password })
     });

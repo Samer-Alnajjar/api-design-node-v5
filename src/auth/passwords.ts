@@ -10,6 +10,16 @@ const ARGON = { type: argon2.argon2id, memoryCost: 19456, timeCost: 2, paralleli
 // So two users with the same password get different hashes, and no salt column is needed.
 export const hashPassword = (password: string) => argon2.hash(password, ARGON);
 
+// WHY a fake hash: if an unknown email skipped the slow check, the faster answer would
+// reveal which emails have accounts. Same ARGON settings, so it takes the same time.
+const DUMMY_HASH = await hashPassword('no user has this password');
+
+// Pass undefined when the user doesn't exist: the same work is done, and the answer is false.
+export const verifyPassword = async (hash: string | undefined, password: string) => {
+    const matches = await argon2.verify(hash ?? DUMMY_HASH, password); // the hash goes first
+    return hash !== undefined && matches;
+};
+
 export const MIN_PASSWORD_LENGTH = 15;
 export const MAX_PASSWORD_LENGTH = 128;
 

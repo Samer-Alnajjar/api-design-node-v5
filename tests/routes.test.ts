@@ -179,9 +179,22 @@ describe('auth', () => {
     // Successful sign-ups are tested against a real database in register.test.ts.
 
     it('POST /api/auth/login requires email and password', async () => {
-        const res = await request(app).post('/api/auth/login').send({ email: 'sam@example.com' });
+        const res = await request(app)
+            .post('/api/auth/login')
+            .set('Origin', 'https://app.example.com')
+            .send({ email: 'sam@example.com' });
         expect(res.status).toBe(400);
         expect(res.body.details[0].field).toBe('password');
+    });
+
+    // Successful logins are tested against a real database in login.test.ts.
+
+    it.each(['login', 'refresh', 'logout'])('POST /api/auth/%s is blocked for other or unknown origins', async (path) => {
+        const url = `/api/auth/${path}`;
+        const noOrigin = await request(app).post(url);
+        const evil = await request(app).post(url).set('Origin', 'https://app.example.com.evil.net');
+        expect(noOrigin.status).toBe(403);
+        expect(evil.status).toBe(403);
     });
 });
 
@@ -189,5 +202,11 @@ describe('cors', () => {
     it('does not allow a random origin in the test stage', async () => {
         const res = await request(app).get('/api/habits').set('Origin', 'https://evil.example');
         expect(res.headers['access-control-allow-origin']).toBeUndefined();
+    });
+
+    it('allows a listed origin to use cookies', async () => {
+        const res = await request(app).get('/api/habits').set('Origin', 'https://app.example.com');
+        expect(res.headers['access-control-allow-origin']).toBe('https://app.example.com');
+        expect(res.headers['access-control-allow-credentials']).toBe('true');
     });
 });

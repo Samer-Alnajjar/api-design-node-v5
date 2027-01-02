@@ -28,12 +28,16 @@ export const idParamsSchema = z.object({
 
 // ---- Auth ----
 
+// WHY one shared rule: sign-up saves the email and login looks it up. If the two cleaned it
+// differently, people couldn't sign in to their own account.
+// WHY lowercase: the unique constraint is case-sensitive, so without this
+// "Sam@x.com" and "sam@x.com" would be two accounts. 255 is the size of users.email.
+const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(255));
+
 // The second argument adds rules the database can't express (email format, minimum
 // lengths) on top of the column rules (varchar(255)).
 export const registerSchema = createInsertSchema(users, {
-    // WHY lowercase: the unique constraint is case-sensitive, so without this
-    // "Sam@x.com" and "sam@x.com" would be two accounts. Login does the same.
-    email: (s) => s.trim().toLowerCase().pipe(z.email()),
+    email: emailSchema,
     username: (s) => s.trim().min(3),
 })
     .pick({ email: true, username: true, firstName: true, lastName: true })
@@ -59,9 +63,13 @@ export type RegisterInput = z.infer<typeof registerSchema>;
 
 // Login isn't an insert into a table, so it stays hand-written.
 export const loginSchema = z.object({
-    email: z.string().trim().toLowerCase().pipe(z.email()), // same as sign-up, or they won't match
-    password: z.string().min(1),
+    email: emailSchema,
+    // WHY no strength rules: those belong to sign-up. Here the password is right or wrong.
+    // WHY a maximum: it stops someone from making us hash huge strings. Never trimmed.
+    password: z.string().min(1).max(512),
 });
+
+export type LoginInput = z.infer<typeof loginSchema>;
 
 // ---- Users ----
 

@@ -106,6 +106,26 @@ export const habitTags = pgTable('habit_tags', {
     index('habit_tags_tag_id_idx').on(table.tagId),
 ])
 
+// One row per refresh token. Used by src/auth/refreshTokens.ts.
+export const refreshTokens = pgTable('refresh_tokens', {
+    id: uuid('id').primaryKey().defaultRandom(),
+    // WHY a hash: a stolen copy of this table contains no token that works.
+    // `unique` also creates the index used to look a token up.
+    tokenHash: text('token_hash').notNull().unique(),
+    // WHY cascade: deleting a user also ends their sessions.
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+    // One login = one family. Every refresh adds a token to the same family, so we can end
+    // the session on one device without touching the others.
+    familyId: uuid('family_id').notNull(),
+    // Each token works once. WHY keep used rows: a second use is how we notice a stolen token.
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    revoked: boolean('revoked').notNull().default(false),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    ...timestamps,
+}, (table) => [
+    index('refresh_tokens_user_id_idx').on(table.userId),
+    index('refresh_tokens_family_id_idx').on(table.familyId),
+])
 
 // Relations are NOT database constraints (those are the .references() above). They only
 // tell Drizzle's query API (db.query.habits.findMany({ with: { entries: true } })) how
@@ -113,6 +133,14 @@ export const habitTags = pgTable('habit_tags', {
 export const userRelations = relations(users, ({ many }) => ({
     habits: many(habits),
     tags: many(tags), // IMPROVEMENT: added, now that tags have an owner
+    refreshTokens: many(refreshTokens),
+}))
+
+export const refreshTokensRelations = relations(refreshTokens, ({ one }) => ({
+    user: one(users, {
+        fields: [refreshTokens.userId],
+        references: [users.id],
+    }),
 }))
 
 export const habitsRelations = relations(habits, ({ one, many }) => ({
@@ -162,6 +190,8 @@ export type NewEntry = typeof entries.$inferInsert;
 export type Tag = typeof tags.$inferSelect;
 export type NewTag = typeof tags.$inferInsert;
 export type HabitTag = typeof habitTags.$inferSelect;
+export type RefreshToken = typeof refreshTokens.$inferSelect;
+export type NewRefreshToken = typeof refreshTokens.$inferInsert;
 
 // IMPROVEMENT: removed the raw createInsertSchema(table) / createSelectSchema(table) exports
 // that used to live here. They were unused, and dangerous if picked up later:

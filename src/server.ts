@@ -9,7 +9,7 @@ import habitRoutes from './routes/habitRoutes.ts';
 import { notFound } from './middleware/notFound.ts';
 import { requireJson } from './middleware/requireJson.ts';
 import { errorHandler } from './middleware/errorHandler.ts';
-import { env, isDev, isTest } from '../env.ts';
+import { env, isTest } from '../env.ts';
 
 const app = express();
 
@@ -25,10 +25,11 @@ app.use(helmet()); // sets security-related HTTP headers
 app.use('/health', healthRoutes); // GET /health/live, GET /health/ready
 
 // CORS: only origins listed in ALLOWED_ORIGINS may call the API from a browser.
-// If the list is empty, allow every origin in dev only; otherwise allow none.
-app.use(cors({
-    origin: env.ALLOWED_ORIGINS.length > 0 ? env.ALLOWED_ORIGINS : isDev,
-}));
+// If the list is empty, none may. WHY no "allow all in dev" any more: together with
+// credentials, every website you visit could read this API's answers as the signed-in user.
+// WHY credentials: without it the browser ignores the refresh cookie when the client runs
+// on another origin (e.g. localhost:5173).
+app.use(cors({ origin: env.ALLOWED_ORIGINS, credentials: true }));
 
 app.use(express.json()); // parses JSON request bodies into req.body
 // express.urlencoded() was removed on purpose.

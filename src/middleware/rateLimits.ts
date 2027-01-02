@@ -14,3 +14,26 @@ export const registerPerIp = rateLimit({
     legacyHeaders: false,
     message: { error: 'Too many attempts, try again later' },
 });
+
+// WHY two login limits: they stop different attacks.
+// - per IP: one attacker trying many accounts;
+// - per account: many IPs trying one account.
+// WHY skip successful requests: signing in correctly should never use up attempts.
+const failedLogins = {
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    skipSuccessfulRequests: true,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { error: 'Too many attempts, try again later' },
+} as const;
+
+export const loginPerIp = rateLimit({ ...failedLogins, limit: 20 });
+
+// Must run after validate('body', loginSchema): the email is then clean, so "Sam@x.com" and
+// "sam@x.com" share one counter. Unknown emails count too, or the limit would reveal them.
+// Trade-off: a stranger can block someone's login for 15 minutes by typing wrong passwords.
+export const loginPerAccount = rateLimit({
+    ...failedLogins,
+    limit: 5,
+    keyGenerator: (req) => req.body.email,
+});
